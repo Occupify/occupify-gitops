@@ -6,6 +6,11 @@ services:
       - ../env/agentic.env
     ports:
       - "8186:8186"
+    volumes:
+      - agentic_hf_cache:/home/app/.cache/huggingface
+    mem_limit: ${AGENTIC_MEM_LIMIT:-3072m}
+    memswap_limit: ${AGENTIC_MEMSWAP_LIMIT:-3072m}
+    cpus: ${AGENTIC_CPUS:-1.5}
     depends_on:
       - cv-compiler
     restart: unless-stopped
@@ -28,6 +33,9 @@ services:
     networks:
       - occupify-network
 
+volumes:
+  agentic_hf_cache:
+  
 networks:
   occupify-network:
     external: true
