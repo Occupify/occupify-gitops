@@ -1,5 +1,5 @@
-.PHONY: gateway identity core payment noti administration agentic admin \
-        stop-gateway stop-identity stop-core stop-payment stop-noti stop-administration stop-agentic stop-admin \
+.PHONY: gateway identity core payment noti administration agentic admin be-agentic \
+        stop-gateway stop-identity stop-core stop-payment stop-noti stop-administration stop-agentic stop-admin stop-be-agentic \
         clean-all
 
 gateway:
@@ -45,6 +45,10 @@ stop-noti:
 admin: administration
 
 stop-admin: stop-administration
+
+be-agentic: agentic
+
+stop-be-agentic: stop-agentic
 
 administration:
 	@echo ">> Starting Administration service + Postgres..."
