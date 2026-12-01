@@ -1,6 +1,14 @@
-.PHONY: gateway identity core payment noti administration agentic admin be-agentic \
+.PHONY: network dns-refresh \
+        gateway identity core payment noti administration agentic admin be-agentic \
         stop-gateway stop-identity stop-core stop-payment stop-noti stop-administration stop-agentic stop-admin stop-be-agentic \
         clean-all
+
+network:
+	@podman network exists occupify-network || podman network create occupify-network
+
+dns-refresh:
+	@echo ">> Refreshing Aardvark DNS daemon..."
+	@pkill -u "$$(id -u)" aardvark-dns || true
 
 gateway:
 	@echo ">> Starting Gateway service..."
@@ -46,9 +54,20 @@ admin: administration
 
 stop-admin: stop-administration
 
-be-agentic: agentic
+be-agentic: network dns-refresh
+	@echo ">> Pulling occupify-agentic image..."
+	podman pull ghcr.io/occupify/occupify-agentic:latest
+	systemctl --user daemon-reload
+	systemctl --user restart occupify-be-agentic
+	@sleep 3
+	@podman ps | grep occupify-agentic || true
+	@podman ps | grep occupify-cv-compiler || true
+	@echo ">> Restarting API Gateway..."
+	podman restart occupify-gateway || true
 
-stop-be-agentic: stop-agentic
+stop-be-agentic:
+	@echo ">> Stopping Agentic systemd service..."
+	systemctl --user stop occupify-be-agentic
 
 administration:
 	@echo ">> Starting Administration service + Postgres..."
