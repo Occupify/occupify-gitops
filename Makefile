@@ -1,5 +1,5 @@
 .PHONY: network dns-refresh \
-        gateway identity core payment noti administration agentic admin be-agentic \
+        gateway identity core payment noti administration agentic admin -agentic \
         stop-gateway stop-identity stop-core stop-payment stop-noti stop-administration stop-agentic stop-admin stop-be-agentic \
         clean-all
 
@@ -11,48 +11,34 @@ dns-refresh:
 	@pkill -u "$$(id -u)" aardvark-dns || true
 
 gateway:
+	@echo ">> Pulling occupify-gateway image..."
+	podman pull ghcr.io/occupify/occupify-gateway:latest
 	@echo ">> Starting Gateway service..."
 	podman compose -f compose/gateway/compose.prod.yml up -d
 
-stop-gateway:
-	@echo ">> Stopping Gateway service..."
-	podman compose -f compose/gateway/compose.prod.yml down
-
 identity:
+	@echo ">> Pulling occupify-identity image..."
+	podman pull ghcr.io/occupify/occupify-identity:latest
 	@echo ">> Starting Identity service + Postgres..."
 	podman compose -f compose/identity/compose.prod.yml up -d
 
-stop-identity:
-	@echo ">> Stopping Identity service + Postgres..."
-	podman compose -f compose/identity/compose.prod.yml down
-
 core:
+	@echo ">> Pulling occupify-core image..."
+	podman pull ghcr.io/occupify/occupify-core:latest
 	@echo ">> Starting Core service + Postgres..."
 	podman compose -f compose/core/compose.prod.yml up -d
 
-stop-core:
-	@echo ">> Stopping Core service + Postgres..."
-	podman compose -f compose/core/compose.prod.yml down
-
 payment:
+		@echo ">> Pulling occupify-payment image..."
+	podman pull ghcr.io/occupify/occupify-payment:latest
 	@echo ">> Starting Payment service + Postgres..."
 	podman compose -f compose/payment/compose.prod.yml up -d
 
-stop-payment:
-	@echo ">> Stopping Payment service + Postgres..."
-	podman compose -f compose/payment/compose.prod.yml down
-
 noti:
+	@echo ">> Pulling occupify-noti image..."
+	podman pull ghcr.io/occupify/occupify-noti:latest
 	@echo ">> Starting Noti service + Postgres..."
 	podman compose -f compose/noti/compose.prod.yml up -d
-
-stop-noti:
-	@echo ">> Stopping Noti service + Postgres..."
-	podman compose -f compose/noti/compose.prod.yml down
-
-admin: administration
-
-stop-admin: stop-administration
 
 be-agentic: network dns-refresh
 	@echo ">> Pulling occupify-agentic image..."
@@ -62,28 +48,13 @@ be-agentic: network dns-refresh
 	@sleep 3
 	@podman ps | grep occupify-agentic || true
 	@podman ps | grep occupify-cv-compiler || true
-	@echo ">> Restarting API Gateway..."
-	podman restart occupify-gateway || true
-
-stop-be-agentic:
-	@echo ">> Stopping Agentic systemd service..."
-	systemctl --user stop occupify-be-agentic
 
 administration:
+	@echo ">> Pulling occupify-administration image..."
+	podman pull ghcr.io/occupify/occupify-administration:latest
 	@echo ">> Starting Administration service + Postgres..."
 	podman compose -f compose/administration/compose.prod.yml up -d
 
-stop-administration:
-	@echo ">> Stopping Administration service + Postgres..."
-	podman compose -f compose/administration/compose.prod.yml down
-
-agentic:
-	@echo ">> Starting Agentic service + Postgres + CV Compiler..."
-	podman compose -f compose/agentic/compose.prod.yml up -d
-
-stop-agentic:
-	@echo ">> Stopping Agentic service + Postgres + CV Compiler..."
-	podman compose -f compose/agentic/compose.prod.yml down
 
 clean-all:
 	@echo ">> Cleaning all compose services..."
