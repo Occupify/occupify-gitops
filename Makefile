@@ -1,5 +1,9 @@
+SUDO_PODMAN_COMPOSE ?= sudo podman compose
+JOB_FINDER_TAG ?= latest
+
 .PHONY: network dns-refresh \
         gateway identity core payment noti administration agentic admin -agentic \
+        job-finder stop-job-finder job-finder-crawl-now job-finder-logs job-finder-health \
         stop-gateway stop-identity stop-core stop-payment stop-noti stop-administration stop-agentic stop-admin stop-be-agentic \
         clean-all
 
@@ -56,6 +60,40 @@ administration:
 	podman compose -f compose/administration/compose.prod.yml up -d
 
 
+job-finder:
+	@if [ ! -f env/job-finder.env ]; then \
+		echo "ERROR: env/job-finder.env not found. Copy env/job-finder.env.example to env/job-finder.env and configure secrets first." >&2; \
+		exit 1; \
+	fi
+	@echo ">> Pulling occupify-se363-job-finder:$(JOB_FINDER_TAG) images..."
+	JOB_FINDER_TAG=$(JOB_FINDER_TAG) $(SUDO_PODMAN_COMPOSE) -f compose/job-finder/compose.prod.yml pull job-finder-api job-finder-crawler
+	@echo ">> Starting Job Finder stack (Postgres, Redis, API, Crawler, Nginx)..."
+	JOB_FINDER_TAG=$(JOB_FINDER_TAG) $(SUDO_PODMAN_COMPOSE) -f compose/job-finder/compose.prod.yml up -d
+
+stop-job-finder:
+	@echo ">> Stopping Job Finder stack..."
+	$(SUDO_PODMAN_COMPOSE) -f compose/job-finder/compose.prod.yml down
+
+job-finder-crawl-now:
+	@if [ ! -f env/job-finder.env ]; then \
+		echo "ERROR: env/job-finder.env not found. Copy env/job-finder.env.example to env/job-finder.env and configure secrets first." >&2; \
+		exit 1; \
+	fi
+	@echo ">> Running one-shot full-page Job Finder crawl..."
+	JOB_FINDER_TAG=$(JOB_FINDER_TAG) $(SUDO_PODMAN_COMPOSE) -f compose/job-finder/compose.prod.yml run --rm job-finder-crawler python crawler/run_crawler.py crawl --source all --max-age-days 30
+
+job-finder-logs:
+	$(SUDO_PODMAN_COMPOSE) -f compose/job-finder/compose.prod.yml logs -f --tail=100 nginx-job-finder job-finder-api job-finder-crawler
+
+job-finder-health:
+	@echo ">> Checking Nginx health..."
+	curl -sf http://127.0.0.1/nginx-health
+	@echo ">> Checking Job Finder API health via Nginx..."
+	curl -sf http://127.0.0.1/health && echo ""
+	@echo ">> Job Finder containers:"
+	sudo podman ps --filter name=occupify-job-finder
+
+
 clean-all:
 	@echo ">> Cleaning all compose services..."
 	podman compose -f compose/gateway/compose.prod.yml down 2>/dev/null || true
@@ -65,3 +103,4 @@ clean-all:
 	podman compose -f compose/noti/compose.prod.yml down 2>/dev/null || true
 	podman compose -f compose/administration/compose.prod.yml down 2>/dev/null || true
 	podman compose -f compose/agentic/compose.prod.yml down 2>/dev/null || true
+	$(SUDO_PODMAN_COMPOSE) -f compose/job-finder/compose.prod.yml down 2>/dev/null || true
