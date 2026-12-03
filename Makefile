@@ -65,10 +65,16 @@ job-finder:
 		echo "ERROR: env/job-finder.env not found. Copy env/job-finder.env.example to env/job-finder.env and configure secrets first." >&2; \
 		exit 1; \
 	fi
+	@echo ">> Configuring host Nginx reverse proxy (-> 127.0.0.1:8000)..."
+	sudo cp nginx/job-finder.conf /etc/nginx/sites-available/job-finder
+	sudo ln -sf /etc/nginx/sites-available/job-finder /etc/nginx/sites-enabled/job-finder
+	sudo rm -f /etc/nginx/sites-enabled/default
+	sudo nginx -t
+	sudo systemctl reload-or-restart nginx
 	@echo ">> Pulling occupify-se363-job-finder:$(JOB_FINDER_TAG) images..."
-	JOB_FINDER_TAG=$(JOB_FINDER_TAG) $(SUDO_PODMAN_COMPOSE) -f compose/job-finder/compose.prod.yml pull job-finder-api job-finder-crawler
-	@echo ">> Starting Job Finder stack (Postgres, Redis, API, Crawler, Nginx)..."
-	JOB_FINDER_TAG=$(JOB_FINDER_TAG) $(SUDO_PODMAN_COMPOSE) -f compose/job-finder/compose.prod.yml up -d
+	sudo JOB_FINDER_TAG=$(JOB_FINDER_TAG) podman compose -f compose/job-finder/compose.prod.yml pull job-finder-api job-finder-crawler
+	@echo ">> Starting Job Finder stack (Postgres, Redis, API, Crawler)..."
+	sudo JOB_FINDER_TAG=$(JOB_FINDER_TAG) podman compose -f compose/job-finder/compose.prod.yml up -d --force-recreate
 
 stop-job-finder:
 	@echo ">> Stopping Job Finder stack..."
@@ -80,10 +86,10 @@ job-finder-crawl-now:
 		exit 1; \
 	fi
 	@echo ">> Running one-shot full-page Job Finder crawl..."
-	JOB_FINDER_TAG=$(JOB_FINDER_TAG) $(SUDO_PODMAN_COMPOSE) -f compose/job-finder/compose.prod.yml run --rm job-finder-crawler python crawler/run_crawler.py crawl --source all --max-age-days 30
+	sudo JOB_FINDER_TAG=$(JOB_FINDER_TAG) podman compose -f compose/job-finder/compose.prod.yml run --rm job-finder-crawler python crawler/run_crawler.py crawl --source all --max-age-days 30
 
 job-finder-logs:
-	$(SUDO_PODMAN_COMPOSE) -f compose/job-finder/compose.prod.yml logs -f --tail=100 nginx-job-finder job-finder-api job-finder-crawler
+	$(SUDO_PODMAN_COMPOSE) -f compose/job-finder/compose.prod.yml logs -f --tail=100 job-finder-api job-finder-crawler
 
 job-finder-health:
 	@echo ">> Checking Nginx health..."
