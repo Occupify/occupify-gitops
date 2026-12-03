@@ -1,0 +1,97 @@
+services:
+  postgres-job-finder:
+    image: docker.io/pgvector/pgvector:pg16
+    container_name: occupify-job-finder-pgvector
+    restart: unless-stopped
+    env_file:
+      - ../../env/job-finder.env
+    volumes:
+      - postgres_job_finder_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-crawljd} -d $${POSTGRES_DB:-crawljd}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  redis-job-finder:
+    image: docker.io/library/redis:7-alpine
+    container_name: occupify-job-finder-redis
+    restart: unless-stopped
+    volumes:
+      - redis_job_finder_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  job-finder-api:
+    image: ghcr.io/occupify/occupify-se363-job-finder:${JOB_FINDER_TAG:-latest}
+    container_name: occupify-job-finder-api
+    restart: unless-stopped
+    env_file:
+      - ../../env/job-finder.env
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - job_finder_hf_cache:/home/occupify/.cache/huggingface
+      - job_finder_cv_uploads:/app/data/cvs
+    depends_on:
+      postgres-job-finder:
+        condition: service_healthy
+      redis-job-finder:
+        condition: service_healthy
+    mem_limit: ${JOB_FINDER_API_MEM_LIMIT:-3072m}
+    cpus: ${JOB_FINDER_API_CPUS:-1.5}
+
+  job-finder-crawler:
+    image: ghcr.io/occupify/occupify-se363-job-finder:${JOB_FINDER_TAG:-latest}
+    container_name: occupify-job-finder-crawler
+    restart: unless-stopped
+    command:
+      - "python"
+      - "crawler/run_crawler.py"
+      - "schedule"
+      - "--time"
+      - "${CRAWLER_SCHEDULE_TIME:-01:00}"
+      - "--run-now"
+      - "--source"
+      - "all"
+      - "--max-age-days"
+      - "30"
+    env_file:
+      - ../../env/job-finder.env
+    volumes:
+      - job_finder_hf_cache:/home/occupify/.cache/huggingface
+      - job_finder_crawler_state:/app/data/raw
+    depends_on:
+      postgres-job-finder:
+        condition: service_healthy
+      redis-job-finder:
+        condition: service_healthy
+    mem_limit: ${JOB_FINDER_CRAWLER_MEM_LIMIT:-2560m}
+    cpus: ${JOB_FINDER_CRAWLER_CPUS:-1.0}
+
+  nginx-job-finder:
+    image: docker.io/library/nginx:1.27-alpine
+    container_name: occupify-job-finder-nginx
+    restart: unless-stopped
+    ports:
+      - "${JOB_FINDER_NGINX_PORT:-80}:80"
+    volumes:
+      - ../../nginx/job-finder.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - job-finder-api
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/nginx-health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  postgres_job_finder_data:
+  redis_job_finder_data:
+  job_finder_hf_cache:
+  job_finder_cv_uploads:
+  job_finder_crawler_state:
